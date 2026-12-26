@@ -19,3 +19,4 @@ API desarrollada en Python con **FastAPI** y **SQLite** para administrar el cat√
    `fastapi dev main.py`
 4. Ejecutar pruebas automatizadas:
    `pytest`
+# api-biblioteca-fastapi
