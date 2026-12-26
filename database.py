@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from seguridad import encriptar_password
 
 DB_PATH = Path(__file__).parent / "biblioteca.db"
 
@@ -13,14 +14,17 @@ class LimitePrestamosError(Exception):
 
 def crear_tablas() -> None:
     conn = sqlite3.connect(DB_PATH)
+    conn.execute("PRAGMA foreign_keys = ON")  # <--- CAMBIO: Activa llaves foráneas
     cursor = conn.cursor()
 
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS usuarios (
-            id INTEGER PRIMARY KEY,
-            nombre TEXT NOT NULL
-        )
-    """)
+    CREATE TABLE IF NOT EXISTS usuarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL
+    )
+""")
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS libros (
             id INTEGER PRIMARY KEY,
@@ -40,15 +44,21 @@ def crear_tablas() -> None:
         )
     """)
 
-    # Insertamos datos de prueba iniciales
-    cursor.execute("INSERT OR IGNORE INTO usuarios (id, nombre) VALUES (1, 'Juan')")
-    cursor.execute("INSERT OR IGNORE INTO libros (id, titulo, autor, copias_disponibles) VALUES (1, 'Cien años de soledad', 'Gabriel García Márquez', 1)")
+    # <--- CAMBIO: Agregamos email y password_hash para que no falle el NOT NULL
+    cursor.execute(
+        "INSERT OR IGNORE INTO usuarios (id, nombre, email, password_hash) VALUES (?, ?, ?, ?)",
+        (1, "Juan", "juan@ejemplo.com", encriptar_password("123456"))
+    )
+    cursor.execute(
+        "INSERT OR IGNORE INTO libros (id, titulo, autor, copias_disponibles) VALUES (1, 'Cien años de soledad', 'Gabriel García Márquez', 1)"
+    )
 
     conn.commit()
     conn.close()
 
 def prestar_libro_db(usuario_id: int, libro_id: int) -> None:
     conn = sqlite3.connect(DB_PATH)
+    conn.execute("PRAGMA foreign_keys = ON")  # <--- CAMBIO: Activa llaves foráneas
     cursor = conn.cursor()
 
     try:
@@ -73,7 +83,7 @@ def prestar_libro_db(usuario_id: int, libro_id: int) -> None:
         if total_prestamos >= 3:
             raise LimitePrestamosError("Límite de 3 libros alcanzado")
 
-        # 4. Registrar el préstamo (nota que la columna se llama 'fecha')
+        # 4. Registrar el préstamo
         fecha_actual = datetime.now().isoformat()
         cursor.execute(
             "INSERT INTO prestamos (usuario_id, libro_id, fecha) VALUES (?, ?, ?)",
@@ -103,12 +113,46 @@ def crear_libro_db(titulo: str, autor: str, copias_disponibles: int) -> int:
             (titulo, autor, copias_disponibles)
         )
         conn.commit()
-        return cursor.lastrowid  # Devuelve el ID automático que SQLite le asignó al nuevo libro
+        return cursor.lastrowid
     except Exception as e:
         conn.rollback()
         raise e
     finally:
         conn.close()
+
+def registrar_usuario_db(nombre: str, email: str, password_hash: str) -> int:
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "INSERT INTO usuarios (nombre, email, password_hash) VALUES (?, ?, ?)",
+            (nombre, email, password_hash)
+        )
+        nuevo_id = cursor.lastrowid
+        conn.commit()
+        return nuevo_id
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise ValueError("El correo ya está registrado")
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
+
+# <--- CAMBIO: Nombre corregido a 'por_email' y añadido try...finally para cerrar conn
+def obtener_usuario_por_email(email: str) -> tuple | None:
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id, nombre, email, password_hash FROM usuarios WHERE email = ?",
+            (email,)
+        )
+        return cursor.fetchone()
+    finally:
+        conn.close()
+
 
 if __name__ == "__main__":
     crear_tablas()
