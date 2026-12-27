@@ -1,12 +1,13 @@
-import sqlite3
 import jwt
 from fastapi import FastAPI, HTTPException, Depends, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-import database
+from sqlalchemy.orm import Session
 
+from db import get_db
 from database import (
     crear_tablas,
+    listar_libros_db,
     prestar_libro_db,
     crear_libro_db,
     registrar_usuario_db,
@@ -24,7 +25,6 @@ from seguridad import (
 app = FastAPI(title="API Biblioteca ADSO")
 crear_tablas()
 
-# Le dice a FastAPI cuál es la ruta donde el usuario obtiene su token
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 # --- ESQUEMAS PYDANTIC ---
@@ -34,7 +34,6 @@ class RegistroUsuario(BaseModel):
     password: str = Field(min_length=6)
 
 class SolicitudPrestamo(BaseModel):
-    # ¡Fíjate! Ya NO pedimos usuario_id aquí, porque lo sacaremos del Token JWT
     libro_id: int
 
 class CrearLibro(BaseModel):
@@ -61,53 +60,49 @@ def obtener_usuario_actual(token: str = Depends(oauth2_scheme)) -> int:
 
 # --- ENDPOINTS DE AUTENTICACIÓN ---
 @app.post("/registro", status_code=201)
-def registrar_usuario(datos: RegistroUsuario):
+def registrar_usuario(datos: RegistroUsuario, db: Session = Depends(get_db)):
     try:
         hash_clave = encriptar_password(datos.password)
-        nuevo_id = registrar_usuario_db(datos.nombre, datos.email, hash_clave)
+        nuevo_id = registrar_usuario_db(db, datos.nombre, datos.email, hash_clave)
         return {"id": nuevo_id, "mensaje": "Usuario registrado exitosamente"}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/login")
-def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    # Nota: En el estándar OAuth2 de Swagger, el campo se llama 'username' (ahí irá el email)
-    usuario = obtener_usuario_por_email(form_data.username)
-    if usuario is None or not verificar_password(form_data.password, usuario[3]):
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    usuario = obtener_usuario_por_email(db, form_data.username)
+    if usuario is None or not verificar_password(form_data.password, usuario.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Correo o contraseña incorrectos",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = crear_token_acceso(usuario_id=usuario[0])
+    token = crear_token_acceso(usuario_id=usuario.id)
     return {"access_token": token, "token_type": "bearer"}
 
 # --- ENDPOINTS DE BIBLIOTECA ---
 @app.get("/libros")
-def listar_libros():
-    conn = sqlite3.connect(database.DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, titulo, autor, copias_disponibles FROM libros")
-    filas = cursor.fetchall()
-    conn.close()
+def listar_libros(db: Session = Depends(get_db)):
+    libros = listar_libros_db(db)
     return [
-        {"id": f[0], "titulo": f[1], "autor": f[2], "copias_disponibles": f[3]}
-        for f in filas
+        {"id": l.id, "titulo": l.titulo, "autor": l.autor, "copias_disponibles": l.copias_disponibles}
+        for l in libros
     ]
 
 @app.post("/libros", status_code=201)
-def crear_libro(datos: CrearLibro):
-    nuevo_id = crear_libro_db(datos.titulo, datos.autor, datos.copias_disponibles)
+def crear_libro(datos: CrearLibro, db: Session = Depends(get_db)):
+    nuevo_id = crear_libro_db(db, datos.titulo, datos.autor, datos.copias_disponibles)
     return {"id": nuevo_id, "mensaje": "Libro creado exitosamente"}
 
 @app.post("/prestamos", status_code=201)
 def crear_prestamo(
     datos: SolicitudPrestamo,
-    usuario_id: int = Depends(obtener_usuario_actual)
+    usuario_id: int = Depends(obtener_usuario_actual),
+    db: Session = Depends(get_db),
 ):
     try:
-        prestar_libro_db(usuario_id, datos.libro_id)
+        prestar_libro_db(db, usuario_id, datos.libro_id)
         return {"mensaje": "Préstamo registrado exitosamente"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
