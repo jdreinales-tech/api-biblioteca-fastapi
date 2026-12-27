@@ -1,22 +1,23 @@
 # API REST - Gestión de Biblioteca
 
-API desarrollada en Python con **FastAPI** y **SQLite** para administrar el catálogo de libros, préstamos y devoluciones con validación de reglas de negocio y pruebas automatizadas.
+API backend profesional desarrollada en Python con **FastAPI**, **SQLAlchemy 2.0** y **PostgreSQL**, contenerizada con **Docker** y asegurada con **Argon2 + JWT**.
 
-## Tecnologías
+## Stack Tecnológico
 
-- Python 3
-- FastAPI & Pydantic
-- SQLite3
-- Pytest
+- **Backend:** Python 3.12, FastAPI, Pydantic
+- **Base de Datos & ORM:** PostgreSQL 16, SQLAlchemy 2.0
+- **Seguridad:** PyJWT, pwdlib (Argon2), OAuth2
+- **Testing & DevOps:** Pytest, Docker, Docker Compose
 
-## Cómo ejecutar el proyecto
+## Levantar el proyecto con Docker (Recomendado)
 
-1. Crear y activar el entorno virtual:
-   `python -m venv venv`
-2. Instalar dependencias:
-   `pip install -r requirements.txt`
-3. Iniciar el servidor:
-   `fastapi dev main.py`
-4. Ejecutar pruebas automatizadas:
-   `pytest`
-# api-biblioteca-fastapi
+1. Clonar el repositorio y entrar a la carpeta:
+   `git clone https://github.com`
+2. Construir y levantar los contenedores (API + PostgreSQL):
+   `docker compose up --build -d`
+3. Abrir la documentación interactiva en el navegador:
+   `http://localhost:8000/docs`
+
+## Ejecutar pruebas automatizadas
+
+`pytest`
