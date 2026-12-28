@@ -72,6 +72,12 @@ def requerir_admin(
         )
     return usuario_id
 
+@app.get("/")
+def raiz():
+    return {
+        "mensaje": "API Biblioteca ADSO funcionando en producción",
+        "documentacion": "/docs",
+    }
 
 # --- ENDPOINTS DE AUTENTICACIÓN ---
 @app.post("/registro", status_code=201)
