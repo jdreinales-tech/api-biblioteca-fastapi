@@ -1,9 +1,9 @@
+import os
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
 
-# En un proyecto real esto se lee desde un archivo .env; por ahora lo dejamos aquí para practicar
-SECRET_KEY = "clave-super-secreta-biblioteca-adso-2026"
+SECRET_KEY = os.getenv("SECRET_KEY", "clave-local-solo-para-desarrollo-adso")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 

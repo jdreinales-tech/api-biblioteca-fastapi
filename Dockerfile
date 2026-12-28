@@ -18,5 +18,5 @@ COPY . .
 # Exponemos el puerto donde correrá FastAPI
 EXPOSE 8000
 
-# Comando de producción para arrancar la API
-CMD ["fastapi", "run", "main.py", "--port", "8000", "--host", "0.0.0.0"]
+# Reemplaza la última línea CMD de tu Dockerfile por esta:
+CMD ["sh", "-c", "fastapi run main.py --port ${PORT:-8000} --host 0.0.0.0"]
