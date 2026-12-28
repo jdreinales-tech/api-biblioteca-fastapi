@@ -1,8 +1,9 @@
 import jwt
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, status, Query
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from models import Usuario
 
 from db import get_db
 from database import (
@@ -12,6 +13,7 @@ from database import (
     crear_libro_db,
     registrar_usuario_db,
     obtener_usuario_por_email,
+    obtener_usuario_por_id,
     LibroNoDisponibleError,
     LimitePrestamosError,
 )
@@ -58,6 +60,19 @@ def obtener_usuario_actual(token: str = Depends(oauth2_scheme)) -> int:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+def requerir_admin(
+    usuario_id: int = Depends(obtener_usuario_actual),
+    db: Session = Depends(get_db)
+) -> int:
+    usuario = obtener_usuario_por_id(db, usuario_id)
+    if usuario is None or usuario.rol != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Se requieren permisos de administrador para esta acción",
+        )
+    return usuario_id
+
+
 # --- ENDPOINTS DE AUTENTICACIÓN ---
 @app.post("/registro", status_code=201)
 def registrar_usuario(datos: RegistroUsuario, db: Session = Depends(get_db)):
@@ -82,16 +97,28 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     return {"access_token": token, "token_type": "bearer"}
 
 # --- ENDPOINTS DE BIBLIOTECA ---
+from fastapi import FastAPI, HTTPException, Depends, status, Query  # <-- agrega Query
+
 @app.get("/libros")
-def listar_libros(db: Session = Depends(get_db)):
-    libros = listar_libros_db(db)
+def listar_libros(
+    skip: int = Query(default=0, ge=0, description="Registros a saltar"),
+    limit: int = Query(default=10, ge=1, le=100, description="Máximo de libros a devolver"),
+    buscar: str | None = Query(default=None, description="Filtrar por título o autor"),
+    db: Session = Depends(get_db),
+):
+    libros = listar_libros_db(db, skip=skip, limit=limit, buscar=buscar)
     return [
         {"id": l.id, "titulo": l.titulo, "autor": l.autor, "copias_disponibles": l.copias_disponibles}
         for l in libros
     ]
 
 @app.post("/libros", status_code=201)
-def crear_libro(datos: CrearLibro, db: Session = Depends(get_db)):
+def crear_libro(
+    datos: CrearLibro,
+    db: Session = Depends(get_db),
+    admin_id: int = Depends(requerir_admin),
+):
+
     nuevo_id = crear_libro_db(db, datos.titulo, datos.autor, datos.copias_disponibles)
     return {"id": nuevo_id, "mensaje": "Libro creado exitosamente"}
 

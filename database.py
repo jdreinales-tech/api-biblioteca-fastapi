@@ -1,4 +1,4 @@
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,7 @@ def crear_tablas(custom_engine=None) -> None:
                 nombre="Juan",
                 email="juan@ejemplo.com",
                 password_hash=encriptar_password("123456"),
+                rol="admin",
             )
             db.add(usuario_inicial)
 
@@ -43,8 +44,16 @@ def crear_tablas(custom_engine=None) -> None:
     finally:
         db.close()
 
-def listar_libros_db(db: Session) -> list[Libro]:
-    return list(db.scalars(select(Libro)).all())
+def listar_libros_db(db: Session, skip: int = 0, limit: int = 10, buscar: str | None = None) -> list[Libro]:
+    consulta = select(Libro)
+    if buscar:
+        # ilike busca sin importar mayúsculas o minúsculas en PostgreSQL
+        patron = f"%{buscar}%"
+        consulta = consulta.where(
+            or_(Libro.titulo.ilike(patron), Libro.autor.ilike(patron))
+        )
+    consulta = consulta.offset(skip).limit(limit)
+    return list(db.scalars(consulta).all())
 
 def crear_libro_db(db: Session, titulo: str, autor: str, copias_disponibles: int) -> int:
     nuevo_libro = Libro(
@@ -52,10 +61,15 @@ def crear_libro_db(db: Session, titulo: str, autor: str, copias_disponibles: int
         autor=autor,
         copias_disponibles=copias_disponibles,
     )
-    db.add(nuevo_libro)
-    db.commit()
-    db.refresh(nuevo_libro)  # Recarga el objeto para obtener el ID generado por la BD
-    return nuevo_libro.id
+    try:
+        db.add(nuevo_libro)
+        db.commit()
+        db.refresh(nuevo_libro)
+        return nuevo_libro.id
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("Error de integridad al crear el libro")
+
 
 def registrar_usuario_db(db: Session, nombre: str, email: str, password_hash: str) -> int:
     nuevo_usuario = Usuario(
@@ -100,3 +114,5 @@ def prestar_libro_db(db: Session, usuario_id: int, libro_id: int) -> None:
     db.add(nuevo_prestamo)
     db.commit()
 
+def obtener_usuario_por_id(db: Session, usuario_id: int) -> Usuario | None:
+    return db.get(Usuario, usuario_id)
